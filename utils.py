@@ -17,6 +17,28 @@
 from pathlib import Path
 from datetime import datetime
 from c_settings_adapter import settings
+from logger_util import logger
+import threading
+
+
+# hier zur Vermeidung von circular imports und weil hier von fast überall erreichbar
+# Threading-Events zur Steuerung von Neustarts und Beenden
+restart_event = threading.Event()
+shutdown_event = threading.Event()
+
+
+comm_errors = 0
+def comm_error(is_error:bool):
+    """Count OL comm errors and initiate re-start on threshold"""
+    global comm_errors
+    if is_error:
+        comm_errors += 2
+        if comm_errors >= 2 * settings.max_comm_errors:
+            logger.error("Optolink comm error threshold reached - initiate re-start")
+            restart_event.set()
+    elif comm_errors > 0:
+        comm_errors -= 1
+
 
 
 # utils +++++++++++++++++++++++++++++
@@ -75,6 +97,9 @@ def bstr2str(bytestring) -> str:
     # b'hello world' -> hello world <class 'str'>
     # b'68656C6C6F' -> 68656C6C6F <class 'str'>
     return bytestring.decode('utf-8')
+
+def bytes2str(data:bytes) -> str:
+    return data.hex()
 
 def str2bstr(normal_str:str) -> bytes:
     # '68656C6C6F' -> b'68656C6C6F' <class 'bytes'>
@@ -136,6 +161,81 @@ def unixtime2str(data) -> str:
     else:
         dval = int.from_bytes(data, byteorder="little", signed=False)
         return f"{datetime.fromtimestamp(dval//1000)}.{dval%1000}"
+    
+
+def byte_to_hhmm(data) -> str:
+    if data == 0xff:
+        return "na"
+    hh = int(data >> 3)
+    mm = int(data & 7) * 10
+    return f"{hh:02d}:{mm:02d}"
+
+def schedvdens2str(data:bytes) -> str:
+    ret = ""
+    dlen = len(data)
+    for i in range(dlen):
+        ret += byte_to_hhmm(data[i])
+        if i + 1 < dlen:
+            ret += "," if i % 2 else "-"
+    return ret
+
+def schedvdens2bytes(shedstr:str, dlen:int) -> bytes:
+    data = bytearray()
+    shedstr = shedstr.replace(' ', '')
+    scheds = shedstr.split(',')
+    try:
+        if shedstr:
+            for sched in scheds:
+                tms = sched.split('-')
+                for i in range(2):
+                    hm = tms[i].split(':')
+                    h = (int(hm[0]) << 3) 
+                    m = (int(round(int(hm[1])/10))) if len(hm) > 1 else 0
+                    data.append(h+m)
+        # extend/shrink to dlen
+        data = (data + b'\xff' * dlen)[:dlen]
+        return bytes(data)
+    except Exception as e:
+        logger.error(f"schedvdens2bytes({shedstr}): {e}")
+        return None  #type: ignore
+
+
+def schedulevcal2str(data:bytes) -> str:
+    ret = ""
+    dlen = len(data)
+    for i in range(0, dlen, 3):
+        sto = fc = "na"
+        sta = byte_to_hhmm(data[i])
+        if i + 1 < dlen:
+            sto = byte_to_hhmm(data[i+1])
+        if i + 2 < dlen:
+            fc = data[i+2]
+        ret += f"{sta}-{sto}*{fc}"
+        if i + 3 < dlen:
+            ret += ","
+    return ret
+
+def schedvcal2bytes(shedstr:str, dlen:int) -> bytes:
+    data = bytearray()
+    shedstr = shedstr.replace(' ', '')
+    scheds = shedstr.split(',')
+    try:
+        if shedstr:
+            for sched in scheds:
+                tmfc = sched.split('*')
+                tms = tmfc[0].split('-')
+                for i in range(2):
+                    hm = tms[i].split(':')
+                    h = (int(hm[0]) << 3) 
+                    m = (int(round(int(hm[1])/10))) if len(hm) > 1 else 0
+                    data.append(h+m)
+                data.append(int(tmfc[1]))
+        # extend/shrink to dlen
+        data = (data + b'\x00' * dlen)[:dlen]
+        return bytes(data)
+    except Exception as e:
+        logger.error(f"schedvcal2bytes({shedstr}): {e}")
+        return None  #type: ignore
 
 
 def get_module_modified_datetime(module) -> datetime:
@@ -149,7 +249,4 @@ def get_module_modified_datetime(module) -> datetime:
     except:
         return datetime.min
     
-
-def is_onceonly(item) -> bool:
-    return (isinstance(item[0], int) and item[0] == 0)
 

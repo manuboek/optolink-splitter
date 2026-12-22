@@ -16,12 +16,12 @@
 
 from typing import Any
 
+from c_settings_adapter import settings
 from logger_util import logger
 import utils
 import vs12_adapter
 import onewire_util
 import c_w1value
-from c_settings_adapter import settings
 
 
 
@@ -46,37 +46,43 @@ def get_value(data, frmat, signd:bool):
         return utils.bytesval(data, scale, signd)
     else:
         #TODO hier evtl weitere Formate umsetzen
-        frmat = str(frmat)
-        if(frmat == 'vdatetime'):
+        frmatl = str(frmat).lower()
+        if(frmatl == 'vdatetime'):
             return utils.vdatetime2str(data)
-        elif(frmat == 'vcaldatetime'):
+        elif(frmatl == 'vcaldatetime'):
             return utils.vdatetime2str(data, 0)
-        elif(frmat == 'unixtime'):
+        elif(frmatl == 'unixtime'):
             return utils.unixtime2str(data)
-        elif(frmat == 'utf8'):
+        elif(frmatl == 'schedvdens'):
+            return utils.schedvdens2str(data)
+        elif(frmatl == 'schedvcal'):
+            return utils.schedulevcal2str(data)
+        elif(frmatl == 'utf8'):
             return utils.utf82str(data)
-        elif(frmat == 'utf16'):
+        elif(frmatl == 'utf16'):
             return utils.utf162str(data)
-        elif(frmat == 'bool'):
+        elif(frmatl == 'bool'):
             return str(utils.bytesval(data) != 0)
-        elif(frmat == 'boolinv'):
+        elif(frmatl == 'boolinv'):
             return str(utils.bytesval(data) == 0)
-        elif(frmat == 'onoff'):
+        elif(frmatl == 'onoff'):
             return 'ON' if(utils.bytesval(data) != 0) else 'OFF'
-        elif(frmat == 'offon'):
+        elif(frmatl == 'offon'):
             return 'ON' if(utils.bytesval(data) == 0) else 'OFF'
-        elif(frmat == 'bin'):
+        elif(frmatl == 'bin'):
             ffrmt = f"0{len(data)*8}b"
             return f"{utils.bytesval(data):{ffrmt}}"
-        elif(frmat.startswith('f:')):
+        elif(frmatl.startswith('f:')):
             ffrmt = frmat[2:]
             return f"{utils.bytesval(data):{ffrmt}}"
         else:
+            if(frmatl != 'raw'):
+                logger.error(f"unknown format specifier: {frmat}")
             #return raw
             return utils.arr2hexstr(data)
 
 def perform_bytebit_filter(data, item):
-    # item is poll list entry:  (Name, DpAddr, Len, 'b:startbyte:lastbyte:bitmask:endian', Scale, Signed)
+    # item is poll list entry:  (Name, DpAddr, Len, 'b:startbyte:lastbyte:bitmask:endian', Scale, Signed) # PollCycleGroupKey removed!
     # may also be read request: "read; DpAddr; Len; 'b:startbyte:lastbyte:bitmask:endian'; Scale; Signed"
 
     bparts = item[3].split(':')
@@ -172,7 +178,6 @@ def response_to_request(request, serViDev) -> tuple[int, bytearray, Any, str]:  
             serViDev.reset_input_buffer()
             serViDev.write(bstr)
             #print("sent to OL:", bbbstr(retstr))
-            #retcode, _, data = optolinkvs2.receive_vs2telegr(True, True, serViDev)
             retcode, _, data = vs12_adapter.receive_telegr(True, True, serViDev)
             #print(f"recd fr OL: {utils.bbbstr(data)}, retcode {retcode:02x}") #temp
             val = utils.arr2hexstr(data)
@@ -188,7 +193,6 @@ def response_to_request(request, serViDev) -> tuple[int, bytearray, Any, str]:  
                 val = w1values[addr].checked(val)
             else:
                 # Optolink item
-                #retcode, addr, data = optolinkvs2.read_datapoint_ext(addr, int(parts[2]), serViDev)
                 retcode, addr, data = vs12_adapter.read_datapoint_ext(addr, int(parts[2]), serViDev)
                 if(retcode==1):
                     if(numelms > 3):
@@ -218,7 +222,6 @@ def response_to_request(request, serViDev) -> tuple[int, bytearray, Any, str]:  
             #raise Exception("write noch nicht fertig") #TODO scaling und so
             ival = utils.get_int(parts[3])
             bval = ival.to_bytes(int(parts[2]), 'little', signed=(ival < 0))
-            #retcode, addr, data = optolinkvs2.write_datapoint_ext(utils.get_int(parts[1]), bval, serViDev)
             retcode, addr, data = vs12_adapter.write_datapoint_ext(utils.get_int(parts[1]), bval, serViDev)
             if(retcode == 1): 
                 val = int.from_bytes(bval, 'little', signed=(ival < 0))
@@ -233,7 +236,6 @@ def response_to_request(request, serViDev) -> tuple[int, bytearray, Any, str]:  
             # write raw +++++++++++++++++++
             hexstr = str(parts[2]).replace('0x','').replace(' ','')
             bval = utils.hexstr2arr(hexstr)
-            #retcode, addr, data = optolinkvs2.write_datapoint_ext(utils.get_int(parts[1]), bval, serViDev)
             retcode, addr, data = vs12_adapter.write_datapoint_ext(utils.get_int(parts[1]), bval, serViDev)
             if(retcode == 1): 
                 val = hexstr   #int.from_bytes(bval, 'big')

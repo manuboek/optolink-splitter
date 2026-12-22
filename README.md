@@ -8,13 +8,14 @@ Make your Viessmann heating locally available via MQTT and TCP/IP while keeping 
 For latest developments always check the [Version-Log](https://github.com/philippoo66/optolink-splitter/wiki/990-Version-Log)
 
 ## 🎉 Announcements
-- [**Version 1.9.0.2**](https://github.com/philippoo66/optolink-splitter/wiki/990-Version-Log#version-1902) **Home Assistant integration** simplified! Define Entities and poll_list together in `ha_shared_config.py` and run `ha_publish.py` once and everything is fine! Thank you @matthias-oe, @EarlSneedSinclair!
+- [**Version 1.11.4.0**](https://github.com/philippoo66/optolink-splitter/wiki/990-Version-Log#version-11140) **Schedulings clear text write using /set** Now possible to write schedulings (heating, hot water, DHW circulation) using clear text with /set feature:<br>
+e.g. topic `vito/circulation_monday/set`, <br>
+payload `8:00-9:00 *3, 12:00-13:00 *1, 19:30-22:00 *2`
 
-- [**Version 1.8.3.0**](https://github.com/philippoo66/optolink-splitter/wiki/990-Version-Log#version-1601) Adds MQTT TLS support (optional). TLS/SSL mode for the MQTT client possible. Thank you @EarlSneedSinclair!
+- [**Version 1.11.0.0**](https://github.com/philippoo66/optolink-splitter/wiki/990-Version-Log#version-11100) **Poll cycle groups** implemented and the possibility to alter the cycles at run-time using action command `setpollcycle;<groupkey>;<value>`<br>
+Since V1.10.1 the entire Optolink communikation with the heating device can get logged. Up from V1.10.5 a 'global re-start loop' got implemented to restart the splitter in case of problems.
 
-- [**Version 1.7.1.0**](https://github.com/philippoo66/optolink-splitter/wiki/990-Version-Log#version-1710) New TCP solution. Properly cleans up and releases all connections. Switch to disable writing of optolinkvs2_switch.log file (protects SD card). Inverse boolean format specifiers introduced.
-
-
+- [**Version 1.10.0.0**](https://github.com/philippoo66/optolink-splitter/wiki/990-Version-Log#version-11000) **New Feature: User-Friendly MQTT /set Topics!** Write values using the same format they're published in! Example: Publish `vito/c1_temp_room_setpoint/set` with payload `21.5` instead of complex command syntax. Supports ON/OFF, boolean, and numeric values with automatic scaling. Thank you @manuboek!!
 
 
 - Need **VS1 / KW protocol support**? It got implemented in the main tree since V1.8.0.0. Just set `vs1protocol = True`<br>
@@ -34,6 +35,7 @@ Still **TESTERS WANTED with KW device and Vitoconnnect!**
 - [Updating to a new Version](#updating-to-a-new-version)
 - [Connecting Optolink & Vitoconnect](#electric_plug-connecting-optolink--vitoconnect)
 - [Command Syntax: MQTT & TCP/IP](#receipt-command-syntax-mqtt--tcpip)
+- [User-Friendly MQTT /set Topics](#pushpin-user-friendly-mqtt-set-topics)
 - [Smart Home Integration (e.g. Home Assistant)](#house-smart-home-integration-eg-home-assistant)
 - [Questions & Issues](#interrobang-questions--issues)
 - [3D-Printable Case for Raspberry Pi & USB-TTL Adapter](#printer-3d-printable-case-for-raspberry-pi--usb-ttl-adapter)
@@ -80,6 +82,8 @@ git clone https://github.com/philippoo66/optolink-splitter.git
 cd optolink-splitter
 ```
 
+Instead of using the clone command (requiring git) you may download the files (usually as zip) and copy them into your self-created optolink-splitter folder.
+
 ### 2. Create Virtual Environment & Install Dependencies
 
 Using a virtual environment is recommended to keep dependencies isolated and avoid conflicts with system-wide packages. More details can be found in [this guide](https://github.com/philippoo66/optolink-splitter/wiki/510-error:-externally%E2%80%90managed%E2%80%90environment-%E2%80%90%E2%80%90-venv).
@@ -98,9 +102,15 @@ pip install paho-mqtt  # Only if MQTT is used
 *NOTE:* After installation, the environment must be activated before running the script.
 
 ### 3. Configure the Settings
-Modify `settings_ini.py` according to your heating (/ datapoints):
-- Refer to [Wiki | Parameter Addresses](https://github.com/philippoo66/optolink-splitter/wiki/310-Parameter-Addresses), [poll_list samples](https://github.com/philippoo66/optolink-splitter/wiki/350-Poll-Configuration-Samples)
-- Refer to [Wiki | ViessData21](https://github.com/philippoo66/ViessData21?tab=readme-ov-file#dp_listen_2zip)
+On initial install
+- copy `settings_ini.py.example` to `settings_ini.py`. Modify `settings_ini.py` according to your heating device. 
+- copy `poll_list.py.example` to `poll_list.py` and modify it according to your desired datapoints.
+
+If you're using **Home Assistant** consider to utilize `homeassistant_poll_list.py` for combined datapoints and entities definition (see [Wiki for details](https://github.com/philippoo66/optolink-splitter/wiki/211-Alternative-Home-Assistant-Integration))!
+
+Regading datapoints refer  
+- to [Wiki | Parameter Addresses](https://github.com/philippoo66/optolink-splitter/wiki/310-Parameter-Addresses), [poll_list samples](https://github.com/philippoo66/optolink-splitter/wiki/350-Poll-Configuration-Samples)
+- to [Wiki | ViessData21](https://github.com/philippoo66/ViessData21?tab=readme-ov-file#dp_listen_2zip)
 
 ### 4. Run the Script
 ```sh
@@ -112,10 +122,9 @@ For automatic startup, set up a service. See the [Wiki Guide](https://github.com
 ## Updating to a new Version
 If you want to update your installation to a new version, the recommended way is to
 - make a backup copy of your current installation (folder)
-- from the new version repo, clone **all files except settings_ini.py** into your original folder (replace existing files)
-- check the [version log](https://github.com/philippoo66/optolink-splitter/wiki/990-Version-Log) for added or changed entries in the settings_ini and apply (only) those changes to your existing settings_ini.py 
+- from the new version repo, clone **all files** into your original folder (replace existing files). If you clone-d the files initially, you may use `git pull` to get the new version.
 
-Alternatively you might clone all files and apply your original settings to the new settings_ini afterwards.
+It is not necessary anymore to add new settings to your settings_ini since there are default values used for every setting. Also your settings_ini.py, poll_list.py and homeassistant_poll_list.py will not get overwritten anymore since all those files got the extension .example in the repo since V1.9. 
 
 Don't forget to restart the script / the service afterwards.
 
@@ -158,6 +167,44 @@ Optolink Splitter can connect to an **MQTT Broker** for sending commands and rec
 
 **Note for TCP/IP Connections:**  
 You may close the TCP session by sending `exit` as a string.
+
+## :pushpin: User-Friendly MQTT /set Topics
+In addition to the command syntax above, you can now write values using simple MQTT topics.
+For every datapoint published to MQTT (e.g., `vito/hk1_normal_temperature`), you can write to it using a `/set` suffix:
+```bash
+# Reading (automatic, via poll_list)
+Topic: vito/hk1_normal_temperature
+Payload: 20.5
+
+# Writing (simple and intuitive!)
+Topic: vito/hk1_normal_temperature/set
+Payload: 21.0
+```
+
+**Quick Examples:**
+```bash
+# Set room temperature (automatic scaling applied)
+mosquitto_pub -t "vito/hk1_normal_temperature/set" -m "21.5"
+
+# State on/off
+mosquitto_pub -t "vito/hk1_partymode/set" -m "ON"
+mosquitto_pub -t "vito/hk1_partymode/set" -m "OFF"
+
+# Set hot water temperature
+mosquitto_pub -t "vito/hotwater_temperature/set" -m "50"
+
+# run circulation pump 
+# 8:00-9:00 continuously (function code 3), 
+# 12:00-13:00 5 minutes every half hour (function code 1)
+# 19:30-22:00 5 minutes every 15 minutes (function code 2)
+mosquitto_pub -h your-broker -t "Vito/dhw_circulation_monday/set" -m "8:00-9:00 *3, 12:00-13:00 *1, 19:30-22:00 *2"
+```
+
+MQTT Explorer example:
+
+![grafik](https://private-user-images.githubusercontent.com/122479122/553739544-540e3710-d11b-4fe5-95b4-2bd234fac0f3.png?jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbSIsImtleSI6ImtleTUiLCJleHAiOjE3NzUyMDI1NjMsIm5iZiI6MTc3NTIwMjI2MywicGF0aCI6Ii8xMjI0NzkxMjIvNTUzNzM5NTQ0LTU0MGUzNzEwLWQxMWItNGZlNS05NWI0LTJiZDIzNGZhYzBmMy5wbmc_WC1BbXotQWxnb3JpdGhtPUFXUzQtSE1BQy1TSEEyNTYmWC1BbXotQ3JlZGVudGlhbD1BS0lBVkNPRFlMU0E1M1BRSzRaQSUyRjIwMjYwNDAzJTJGdXMtZWFzdC0xJTJGczMlMkZhd3M0X3JlcXVlc3QmWC1BbXotRGF0ZT0yMDI2MDQwM1QwNzQ0MjNaJlgtQW16LUV4cGlyZXM9MzAwJlgtQW16LVNpZ25hdHVyZT0wMWM1MDZjMTQ3ZTEzZjM4N2Q3NzJmZTI1Y2UxZGZmYjhiNWMyZjY5Y2M2Mzg2NjA3MDJlYzE5ZmZkZTRmNWVlJlgtQW16LVNpZ25lZEhlYWRlcnM9aG9zdCJ9.U6X2Ct3OeDpWx38iLpsqv1PbUDC_RTM-ys-nvS5QJRM)
+
+For complete documentation with more examples, see **[the wiki page on /set topics](https://github.com/philippoo66/optolink-splitter/wiki/012-MQTT--set-Topics-%E2%80%90-User%E2%80%90Friendly-Write-Feature)**.
 
 ## :house: Smart Home Integration (e.g. Home Assistant)
 Optolink Splitter seamlessly integrates into your smart home setup via **MQTT**, allowing you to monitor and control your Viessmann heating system using platforms like **Home Assistant**, **ioBroker**, or **Node-RED**. All available heating system data can be visualized in dashboards, automated with custom rules, and integrated into broader smart home routines. With Optolink Splitter’s command-sending capability, you can locally adjust heating modes, temperature setpoints, or pump states directly from your favorite smart home system.
