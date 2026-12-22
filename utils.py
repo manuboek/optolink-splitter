@@ -179,21 +179,37 @@ def schedvdens2str(data:bytes) -> str:
             ret += "," if i % 2 else "-"
     return ret
 
+def _sched_time_to_byte(value: str) -> int:
+    if value.lower() == "na":
+        return 0xff
+    parts = value.split(":")
+    if len(parts) != 2:
+        raise ValueError("expected HH:MM or na")
+    hour, minute = (int(part) for part in parts)
+    if not (0 <= hour <= 24 and 0 <= minute <= 59 and minute % 10 == 0):
+        raise ValueError("expected a time with 10-minute resolution")
+    if hour == 24 and minute != 0:
+        raise ValueError("24:00 is the only valid 24-hour time")
+    return (hour << 3) | (minute // 10)
+
+
 def schedvdens2bytes(shedstr:str, dlen:int) -> bytes:
     data = bytearray()
     shedstr = shedstr.replace(' ', '')
-    scheds = shedstr.split(',')
     try:
+        if dlen < 0 or dlen % 2:
+            raise ValueError("schedule length must be a non-negative even number")
         if shedstr:
+            scheds = shedstr.split(',')
+            if len(scheds) > dlen // 2:
+                raise ValueError("too many schedule periods")
             for sched in scheds:
                 tms = sched.split('-')
-                for i in range(2):
-                    hm = tms[i].split(':')
-                    h = (int(hm[0]) << 3) 
-                    m = (int(round(int(hm[1])/10))) if len(hm) > 1 else 0
-                    data.append(h+m)
-        # extend/shrink to dlen
-        data = (data + b'\xff' * dlen)[:dlen]
+                if len(tms) != 2:
+                    raise ValueError("expected a start-stop pair")
+                for tm in tms:
+                    data.append(_sched_time_to_byte(tm))
+        data.extend(b'\xff' * (dlen - len(data)))
         return bytes(data)
     except Exception as e:
         logger.error(f"schedvdens2bytes({shedstr}): {e}")
